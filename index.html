@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Virtual Lab: Motion in One Dimension</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- MathJax for rendering LaTeX equations -->
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']]
+            },
+            svg: {
+                fontCache: 'global'
+            }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <style>
+        body { background-color: #f8fafc; font-family: 'Inter', system-ui, sans-serif; }
+        .canvas-container { position: relative; height: 160px; background: #e2e8f0; border-radius: 8px; overflow: hidden; }
+        .road { position: absolute; bottom: 40px; width: 100%; height: 4px; background: #94a3b8; }
+        .car { position: absolute; bottom: 44px; width: 50px; height: 30px; transition: transform 0.1s linear; }
+        .grid-line { position: absolute; height: 100%; width: 1px; background: rgba(255,255,255,0.5); }
+        .label-marker { position: absolute; bottom: 10px; font-size: 10px; color: #64748b; transform: translateX(-50%); }
+        .active-tab { border-bottom: 3px solid #3b82f6; color: #1d4ed8; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl font-bold text-slate-800">Kinematics Virtual Laboratory</h1>
+            <p class="text-slate-600">Exploring Motion in One Dimension: Position, Velocity, and Acceleration</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Controls Panel -->
+            <div class="bg-white p-6 rounded-xl shadow-md border border-slate-200">
+                <h2 class="text-xl font-semibold mb-4 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v-6M9 20V10M15 20V4M3 20h18"/></svg>
+                    Experiment Settings
+                </h2>
+                
+                <div class="space-y-6">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Initial Position ($x_i$): <span id="val-xi">0</span> m</label>
+                        <input type="range" id="input-xi" min="0" max="50" value="0" step="1" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Initial Velocity ($v_i$): <span id="val-vi">10</span> m/s</label>
+                        <input type="range" id="input-vi" min="-20" max="40" value="10" step="1" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Acceleration ($a$): <span id="val-a">0</span> m/s²</label>
+                        <input type="range" id="input-a" min="-10" max="10" value="0" step="0.5" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                    </div>
+
+                    <div id="yellow-light-logic" class="hidden p-3 bg-yellow-50 rounded-lg border border-yellow-200">
+                        <p class="text-xs font-bold text-yellow-800 uppercase mb-2">Yellow Light Scenario</p>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Reaction Time ($t_r$): <span id="val-tr">0.5</span> s</label>
+                        <input type="range" id="input-tr" min="0" max="2" value="0.5" step="0.1" class="w-full h-2 bg-yellow-200 rounded-lg appearance-none cursor-pointer accent-yellow-600">
+                    </div>
+
+                    <div class="flex gap-2">
+                        <button id="btn-start" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition shadow-lg active:scale-95">START</button>
+                        <button id="btn-reset" class="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-3 px-4 rounded-lg transition">RESET</button>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-100">
+                        <h3 class="text-sm font-bold text-slate-500 mb-2">SCENARIOS</h3>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="setScenario('const-v')" class="text-xs p-2 rounded border border-slate-200 hover:bg-slate-50">Constant Velocity</button>
+                            <button onclick="setScenario('const-a')" class="text-xs p-2 rounded border border-slate-200 hover:bg-slate-50">Uniform Accel.</button>
+                            <button onclick="setScenario('yellow')" class="text-xs p-2 rounded border border-slate-200 hover:bg-slate-50">Traffic Signal</button>
+                            <button onclick="setScenario('freefall')" class="text-xs p-2 rounded border border-slate-200 hover:bg-slate-50">Deceleration</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Simulation & Visuals -->
+            <div class="lg:col-span-2 space-y-6">
+                <!-- Animation Area -->
+                <div class="bg-white p-4 rounded-xl shadow-md border border-slate-200 relative">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-sm font-bold text-slate-500 uppercase">Live Animation</span>
+                        <div class="flex gap-4 text-xs font-mono">
+                            <span class="bg-slate-100 p-1 rounded">Time: <span id="stat-t">0.00</span>s</span>
+                            <span class="bg-blue-100 p-1 rounded text-blue-700">X: <span id="stat-x">0.00</span>m</span>
+                            <span class="bg-green-100 p-1 rounded text-green-700">V: <span id="stat-v">0.00</span>m/s</span>
+                        </div>
+                    </div>
+                    
+                    <div class="canvas-container" id="sim-area">
+                        <!-- Markers -->
+                        <div id="markers"></div>
+                        <div class="road"></div>
+                        <!-- Traffic Light (Visible only in scenario) -->
+                        <div id="traffic-light" class="hidden absolute right-10 bottom-44 w-8 h-20 bg-slate-800 rounded-sm p-1 flex flex-col justify-between items-center">
+                           <div id="light-red" class="w-4 h-4 rounded-full bg-red-900"></div>
+                           <div id="light-yellow" class="w-4 h-4 rounded-full bg-yellow-500 shadow-[0_0_10px_yellow]"></div>
+                           <div id="light-green" class="w-4 h-4 rounded-full bg-green-900"></div>
+                        </div>
+                        <!-- The Car -->
+                        <div id="car" class="car">
+                            <svg viewBox="0 0 50 30" fill="currentColor" class="text-blue-600">
+                                <path d="M5,20 L5,12 L10,10 L35,10 L45,15 L45,20 L5,20 Z M10,20 A4,4 0 1,0 18,20 A4,4 0 1,0 10,20 Z M32,20 A4,4 0 1,0 40,20 A4,4 0 1,0 32,20 Z" />
+                                <rect x="15" y="12" width="10" height="5" fill="white" fill-opacity="0.5"/>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Graphs Area -->
+                <div class="bg-white p-4 rounded-xl shadow-md border border-slate-200">
+                    <div class="flex gap-4 mb-4 border-b border-slate-100 pb-2">
+                        <button onclick="showGraph('x')" id="tab-x" class="text-sm font-bold active-tab px-2 py-1">Position ($x$-$t$)</button>
+                        <button onclick="showGraph('v')" id="tab-v" class="text-sm font-bold text-slate-400 px-2 py-1">Velocity ($v$-$t$)</button>
+                        <button onclick="showGraph('a')" id="tab-a" class="text-sm font-bold text-slate-400 px-2 py-1">Acceleration ($a$-$t$)</button>
+                    </div>
+                    <div style="height: 250px;">
+                        <canvas id="mainChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Table -->
+        <div class="mt-8 bg-white p-6 rounded-xl shadow-md border border-slate-200">
+            <h2 class="text-xl font-semibold mb-4">Trial Data Log</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200">
+                            <th class="p-3 font-semibold text-slate-600">Time (s)</th>
+                            <th class="p-3 font-semibold text-slate-600">Position (m)</th>
+                            <th class="p-3 font-semibold text-slate-600">Velocity (m/s)</th>
+                            <th class="p-3 font-semibold text-slate-600">Acceleration (m/s²)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="data-log">
+                        <tr>
+                            <td colspan="4" class="p-4 text-center text-slate-400">No data recorded. Start the simulation to see results.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State Management
+        let state = {
+            running: false,
+            time: 0,
+            x: 0,
+            v: 0,
+            a: 0,
+            tr: 0.5,
+            scenario: 'const-v',
+            data: [],
+            animationId: null
+        };
+
+        const MAX_X = 100; // Meters mapped to canvas
+        const FPS = 60;
+        const dt = 1/FPS;
+
+        // Chart.js Setup
+        const ctx = document.getElementById('mainChart').getContext('2d');
+        let currentGraphType = 'x';
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Position (m)',
+                    data: [],
+                    borderColor: '#3b82f6',
+                    borderWidth: 2,
+                    fill: false,
+                    pointRadius: 0,
+                    tension: 0.2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { title: { display: true, text: 'Time (s)' } },
+                    y: { title: { display: true, text: 'Value' } }
+                },
+                animation: false
+            }
+        });
+
+        // Initialize markers
+        const markersContainer = document.getElementById('markers');
+        for (let i = 0; i <= MAX_X; i += 10) {
+            const line = document.createElement('div');
+            line.className = 'grid-line';
+            line.style.left = `${(i / MAX_X) * 100}%`;
+            const label = document.createElement('div');
+            label.className = 'label-marker';
+            label.style.left = `${(i / MAX_X) * 100}%`;
+            label.innerText = `${i}m`;
+            markersContainer.appendChild(line);
+            markersContainer.appendChild(label);
+        }
+
+        // DOM Elements
+        const inputs = {
+            xi: document.getElementById('input-xi'),
+            vi: document.getElementById('input-vi'),
+            a: document.getElementById('input-a'),
+            tr: document.getElementById('input-tr')
+        };
+        const stats = {
+            t: document.getElementById('stat-t'),
+            x: document.getElementById('stat-x'),
+            v: document.getElementById('stat-v')
+        };
+        const carEl = document.getElementById('car');
+        const dataLog = document.getElementById('data-log');
+
+        // Sync inputs
+        Object.keys(inputs).forEach(key => {
+            inputs[key].addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                document.getElementById(`val-${key}`).innerText = val;
+                if (!state.running) resetSimulation();
+            });
+        });
+
+        function setScenario(type) {
+            state.scenario = type;
+            document.getElementById('yellow-light-logic').classList.toggle('hidden', type !== 'yellow');
+            document.getElementById('traffic-light').classList.toggle('hidden', type !== 'yellow');
+            
+            if (type === 'const-v') {
+                inputs.xi.value = 0; inputs.vi.value = 15; inputs.a.value = 0;
+            } else if (type === 'const-a') {
+                inputs.xi.value = 0; inputs.vi.value = 0; inputs.a.value = 2;
+            } else if (type === 'yellow') {
+                inputs.xi.value = 0; inputs.vi.value = 22; inputs.a.value = -5; // Approx 80km/h
+            } else if (type === 'freefall') {
+                inputs.xi.value = 0; inputs.vi.value = 20; inputs.a.value = -4;
+            }
+            
+            // Trigger input updates
+            Object.keys(inputs).forEach(k => inputs[k].dispatchEvent(new Event('input')));
+            resetSimulation();
+        }
+
+        function showGraph(type) {
+            currentGraphType = type;
+            const colors = { x: '#3b82f6', v: '#10b981', a: '#ef4444' };
+            const labels = { x: 'Position (m)', v: 'Velocity (m/s)', a: 'Acceleration (m/s²)' };
+            
+            chart.data.datasets[0].label = labels[type];
+            chart.data.datasets[0].borderColor = colors[type];
+            
+            ['x', 'v', 'a'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.toggle('active-tab', t === type);
+                document.getElementById(`tab-${t}`).classList.toggle('text-slate-400', t !== type);
+            });
+            
+            updateChart();
+        }
+
+        function updateChart() {
+            chart.data.labels = state.data.map(d => d.t.toFixed(1));
+            chart.data.datasets[0].data = state.data.map(d => d[currentGraphType]);
+            chart.update();
+        }
+
+        function resetSimulation() {
+            cancelAnimationFrame(state.animationId);
+            state.running = false;
+            state.time = 0;
+            state.x = parseFloat(inputs.xi.value);
+            state.v = parseFloat(inputs.vi.value);
+            state.a = parseFloat(inputs.a.value);
+            state.tr = parseFloat(inputs.tr.value);
+            state.data = [];
+            
+            stats.t.innerText = "0.00";
+            stats.x.innerText = state.x.toFixed(2);
+            stats.v.innerText = state.v.toFixed(2);
+            
+            carEl.style.left = `${(state.x / MAX_X) * 100}%`;
+            dataLog.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-400">Ready to start.</td></tr>`;
+            
+            chart.data.labels = [];
+            chart.data.datasets[0].data = [];
+            chart.update();
+        }
+
+        function updateSimulation() {
+            if (!state.running) return;
+
+            let currentA = state.a;
+            
+            // Logic for the yellow light scenario from Article (Reaction Time)
+            if (state.scenario === 'yellow') {
+                if (state.time < state.tr) {
+                    currentA = 0; // Constant velocity during reaction time
+                } else {
+                    currentA = state.a; // Deceleration starts
+                }
+            }
+
+            // Kinematic Equations (v = v0 + at; x = x0 + v0t + 0.5at^2)
+            // Using small steps (Euler method)
+            state.time += dt;
+            const v_old = state.v;
+            state.v += currentA * dt;
+            
+            // Stop if velocity becomes zero and we are decelerating (to prevent moving backward)
+            if (currentA < 0 && state.v < 0) {
+                state.v = 0;
+                currentA = 0;
+            }
+            
+            state.x += (v_old + state.v) / 2 * dt;
+
+            // Stop condition
+            if (state.x >= MAX_X || state.x < 0 || (state.v === 0 && state.time > 1)) {
+                state.running = false;
+                appendDataRow(state.time, state.x, state.v, currentA);
+                return;
+            }
+
+            // Visuals
+            carEl.style.left = `${(state.x / MAX_X) * 100}%`;
+            stats.t.innerText = state.time.toFixed(2);
+            stats.x.innerText = state.x.toFixed(2);
+            stats.v.innerText = state.v.toFixed(2);
+
+            // Record data every 0.1s for table and chart
+            if (Math.round(state.time * 100) % 10 === 0) {
+                state.data.push({ t: state.time, x: state.x, v: state.v, a: currentA });
+                if (state.data.length % 5 === 0) { // Update table every 0.5s equivalent
+                    appendDataRow(state.time, state.x, state.v, currentA);
+                    updateChart();
+                }
+            }
+
+            state.animationId = requestAnimationFrame(updateSimulation);
+        }
+
+        function appendDataRow(t, x, v, a) {
+            if (dataLog.innerHTML.includes('No data')) dataLog.innerHTML = "";
+            const row = `
+                <tr class="border-b border-slate-100 hover:bg-slate-50">
+                    <td class="p-2">${t.toFixed(2)}</td>
+                    <td class="p-2">${x.toFixed(2)}</td>
+                    <td class="p-2 font-mono">${v.toFixed(2)}</td>
+                    <td class="p-2">${a.toFixed(2)}</td>
+                </tr>
+            `;
+            dataLog.innerHTML += row;
+            dataLog.scrollTop = dataLog.scrollHeight;
+        }
+
+        document.getElementById('btn-start').addEventListener('click', () => {
+            if (state.running) return;
+            state.running = true;
+            dataLog.innerHTML = "";
+            updateSimulation();
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', resetSimulation);
+
+        // Initial setup
+        setScenario('const-v');
+    </script>
+</body>
+</html>
